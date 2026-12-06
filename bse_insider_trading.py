@@ -10,8 +10,6 @@ import streamlit as st
 import streamlit.components.v1 as components
 from curl_cffi import requests as cffi_requests
 
-st.set_page_config(page_title="SEBI PIT Insider Activity — GVFin_Dashboards", layout="wide")
-
 # --- Paths & Safety Guards ---
 MCAP_CSV = "mcap1000plus.csv"
 CACHE_CSV = "/tmp/bse_pit_110d_cache.csv"
@@ -272,7 +270,7 @@ st.markdown(
         }
         header.stAppHeader {
             background-color: transparent !important;
-            height: 2rem !important;
+            height: 2.4rem !important;
         }
         div[data-testid="stHorizontalBlock"] {
             align-items: center !important;
