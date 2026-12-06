@@ -1,3 +1,5 @@
 .venv/
 .idea/
 
+/bse_pit_fetch.lock
+/bse_pit_110d_cache.csv
