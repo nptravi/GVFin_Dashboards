@@ -23,17 +23,24 @@ def load_pit_filings() -> pd.DataFrame:
             person_name,
             txn_type,
             mode_of_acq,
-            security_type,
             qty,
             value_rs,
             from_date,
             to_date,
             reported_date
         FROM gvfin.pit_filings
-        WHERE is_superseded = FALSE;
+        WHERE is_superseded = FALSE
+          AND value_rs > 0
+          AND LOWER(TRIM(txn_type)) IN ('buy', 'sell', 'acquisition', 'disposal', 'sale')
+          AND LOWER(TRIM(mode_of_acq)) IN ('market purchase', 'market sale', 'open market', 'block deal')
+          AND LOWER(TRIM(COALESCE(security_type, ''))) IN ('equity', 'equity shares', '')
+          AND COALESCE(to_date, from_date, reported_date) >= CURRENT_DATE - INTERVAL '400 days';
     """
     with get_db_connection() as conn:
-        df = pd.read_sql(sql, conn)
+        with conn.cursor() as cur:
+            cur.execute(sql)
+            cols = [desc[0] for desc in cur.description]
+            df = pd.DataFrame(cur.fetchall(), columns=cols)
 
     if not df.empty:
         df["isin"] = df["isin"].fillna("").astype(str).str.strip()
@@ -43,7 +50,6 @@ def load_pit_filings() -> pd.DataFrame:
         df["person_name"] = df["person_name"].fillna("").astype(str).str.strip()
         df["txn_norm"] = df["txn_type"].fillna("").astype(str).str.lower().str.strip()
         df["mode_norm"] = df["mode_of_acq"].fillna("").astype(str).str.lower().str.strip()
-        df["sec_norm"] = df["security_type"].fillna("").astype(str).str.lower().str.strip()
         df["qty"] = pd.to_numeric(df["qty"], errors="coerce").fillna(0).astype("int64")
         df["value_rs"] = pd.to_numeric(df["value_rs"], errors="coerce").fillna(0.0)
         df["from_date"] = pd.to_datetime(df["from_date"], errors="coerce")
@@ -94,9 +100,8 @@ def aggregate_companies(
         & (pit_df["eff_date"] >= cutoff)
         & (pit_df["txn_norm"].isin(["acquisition", "buy", "disposal", "sale", "sell"]))
         & (pit_df["mode_norm"].isin(allowed_modes))
-        & (pit_df["sec_norm"].isin(["equity", "equity shares", ""]))
         & (pit_df["value_rs"] > 0)
-    ].copy()
+        ].copy()
 
     if filtered.empty:
         return pd.DataFrame()
