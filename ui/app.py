@@ -14,6 +14,7 @@ st.set_page_config(
 
 dashboard_page = st.Page("pages/1_PIT_Dashboard.py", title="PIT Dashboard", icon="📈", default=True)
 skip_review_page = st.Page("pages/2_PIT_Skip_Review.py", title="Skip Review Queue", icon="🧹")
+mcap_upload_page = st.Page("pages/3_Company_MCap_Upload.py", title="Company MCap Upload", icon="📤")
 
-pg = st.navigation([dashboard_page, skip_review_page])
+pg = st.navigation([dashboard_page, skip_review_page, mcap_upload_page])
 pg.run()

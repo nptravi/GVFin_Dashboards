@@ -1,15 +1,17 @@
-import xml.etree.ElementTree as ET
-from curl_cffi import requests as cffi_requests
+from database.connection import get_db_connection
 
-url = "https://nsearchives.nseindia.in/corporate/xbrl/IT_2460_WebXMLFile_20261016_164737250.xml"
-sess = cffi_requests.Session(impersonate="firefox")
-sess.get("https://www.nseindia.in/companies-listing/corporate-filings-insider-trading", timeout=25)
-xml_bytes = sess.get(url, timeout=25).content
+with get_db_connection() as conn:
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT txn_type, mode_of_acq, security_type, COUNT(*)
+            FROM gvfin.pit_filings
+            WHERE is_superseded = FALSE
+            GROUP BY txn_type, mode_of_acq, security_type
+            ORDER BY COUNT(*) DESC;
+        """)
+        rows = cur.fetchall()
 
-root = ET.fromstring(xml_bytes)
-for elem in root.iter():
-    text = (elem.text or "").strip()
-    if text:
-        tag = elem.tag.split("}", 1)[-1]
-        ctx = elem.attrib.get("contextRef", "")
-        print(f"[{ctx}] {tag} = {text}")
+print(f"{'txn_type':<25} {'mode_of_acq':<30} {'security_type':<20} {'count':>6}")
+print("-" * 85)
+for txn_type, mode_of_acq, security_type, count in rows:
+    print(f"{str(txn_type):<25} {str(mode_of_acq):<30} {str(security_type):<20} {count:>6}")
