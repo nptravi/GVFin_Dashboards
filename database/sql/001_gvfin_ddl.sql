@@ -71,3 +71,16 @@ CREATE INDEX IF NOT EXISTS idx_gvfin_pit_bse_code ON gvfin.pit_filings (bse_code
 CREATE INDEX IF NOT EXISTS idx_gvfin_pit_nse_code ON gvfin.pit_filings (nse_code);
 CREATE INDEX IF NOT EXISTS idx_gvfin_pit_app_id ON gvfin.pit_filings (app_id);
 CREATE INDEX IF NOT EXISTS idx_gvfin_pit_xml_file ON gvfin.pit_filings (xml_file);
+
+-- Skipped XMLS table
+CREATE TABLE IF NOT EXISTS gvfin.pit_skipped_xmls (
+    xml_file        TEXT PRIMARY KEY,
+    nse_code        VARCHAR(50),
+    xml_url         TEXT,
+    reason          TEXT NOT NULL,
+    is_approved     BOOLEAN NOT NULL DEFAULT FALSE,
+    attempts        INTEGER NOT NULL DEFAULT 1,
+    first_seen_at   TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_seen_at    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at     TIMESTAMPTZ
+);
