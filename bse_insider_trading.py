@@ -1,4 +1,3 @@
-import io
 import os
 import time
 from datetime import datetime, timedelta
@@ -52,6 +51,38 @@ def check_cooldown(lock_path: str, cooldown_sec: int) -> tuple[bool, int]:
     return True, 0
 
 
+def map_json_to_pit_df(rows: list[dict]) -> pd.DataFrame:
+    """Map BSE getCorp_Regulation_ng/w JSON records to the normalized PIT DataFrame schema."""
+    raw = pd.DataFrame(rows)
+    if raw.empty:
+        return pd.DataFrame()
+
+    df = pd.DataFrame()
+    df["Security Code"] = raw.get("Fld_ScripCode", "")
+    df["Security Name"] = raw.get("Companyname", "")
+    df["Name of Person"] = raw.get("Fld_PromoterName", "")
+    df["Category of person"] = raw.get("Fld_PersonCatgName", "")
+    df["Type of Securities Acquired/Disposed/Pledge etc."] = raw.get("Fld_SecurityTypeName", "")
+    df["Number of Securities Acquired/Disposed/Pledge etc."] = raw.get("Fld_SecurityNo", 0)
+    df["Value of Securities Acquired/Disposed/Pledge etc"] = raw.get("Fld_SecurityValue", 0)
+    df["Transaction Type ( Buy/Sale/Pledge/Revoke/Invoke)"] = raw.get("Fld_TransactionType", "")
+    df["Mode of Acquisition"] = raw.get("ModeOfAquisation", "")
+    df["Date of acquisition of shares/sale of shares/Date of Allotment(From date)"] = pd.to_datetime(
+        raw.get("Fld_FromDate"), errors="coerce"
+    ).dt.strftime("%d %b %Y")
+    df["Date of acquisition of shares/sale of shares/Date of Allotment( To date )"] = pd.to_datetime(
+        raw.get("Fld_ToDate"), errors="coerce"
+    ).dt.strftime("%d %b %Y")
+    df["Reported to Exchange"] = pd.to_datetime(
+        raw.get("Fld_DateIntimation", raw.get("Fld_LetterDate")), errors="coerce"
+    ).dt.strftime("%d %b %Y")
+
+    for col in df.select_dtypes(include=["object", "string"]).columns:
+        df[col] = df[col].fillna("").astype(str).str.strip()
+
+    return df
+
+
 @st.cache_data(ttl=86400, show_spinner="Loading SEBI PIT disclosures...")
 def load_bse_pit_cached(fetch_days: int = FETCH_WINDOW_DAYS) -> tuple[pd.DataFrame, str]:
     for path in (CACHE_CSV, "bse_pit_110d_cache.csv"):
@@ -77,24 +108,24 @@ def load_bse_pit_cached(fetch_days: int = FETCH_WINDOW_DAYS) -> tuple[pd.DataFra
         "Accept-Language": "en-US,en;q=0.9",
     })
     sess.get("https://www.bseindia.com/", timeout=20)
-    time.sleep(0.6)
+    time.sleep(0.5)
     sess.get("https://www.bseindia.com/corporates/regulation_7.html", timeout=20)
-    time.sleep(0.6)
+    time.sleep(0.5)
 
     end_dt = datetime.now()
     start_dt = end_dt - timedelta(days=fetch_days)
 
     resp = sess.get(
-        "https://api.bseindia.com/BseIndiaAPI/api/Corp_Regulation_DownloadCSV_ng/w",
+        "https://api.bseindia.com/BseIndiaAPI/api/getCorp_Regulation_ng/w",
         params={
             "scripCode": "",
             "Regulation": "",
             "fromDT": start_dt.strftime("%Y%m%d"),
             "ToDate": end_dt.strftime("%Y%m%d"),
-            "Isdefault": "2",
+            "Isdefault": "1",
         },
         headers={
-            "Accept": "text/csv,text/plain,*/*",
+            "Accept": "application/json,text/plain,*/*",
             "Origin": "https://www.bseindia.com",
             "Referer": "https://www.bseindia.com/corporates/regulation_7.html",
         },
@@ -102,16 +133,14 @@ def load_bse_pit_cached(fetch_days: int = FETCH_WINDOW_DAYS) -> tuple[pd.DataFra
     )
     resp.raise_for_status()
 
-    txt = resp.content.decode("utf-8-sig", errors="replace").strip()
-    df = pd.read_csv(io.StringIO(txt))
-    df.columns = [" ".join(str(c).split()) for c in df.columns]
-    for col in df.select_dtypes(include=["object", "string"]).columns:
-        df[col] = df[col].fillna("").astype(str).str.strip()
+    data = resp.json()
+    rows = data.get("Table", []) if isinstance(data, dict) else []
+    df = map_json_to_pit_df(rows)
 
     if not df.empty:
         df.to_csv(CACHE_CSV, index=False, encoding="utf-8-sig")
 
-    return df, f"Fresh PIT ({len(df):,} rows)"
+    return df, f"Fresh PIT JSON ({len(df):,} rows)"
 
 
 @st.cache_data(ttl=86400)
@@ -364,6 +393,10 @@ for idx in range(max_rows):
             "Screener URL": f"https://www.screener.in/company/{t}/consolidated/",
             "Label": f"({r['Net % of MCap']:+.2f}%) {r['Name']}",
         })
+
+if not butterfly_records:
+    st.info("No matching open-market insider transactions found for the current filters.")
+    st.stop()
 
 bf_df = pd.DataFrame(butterfly_records)
 max_abs_pct = max(bf_df["Net % of MCap"].abs().max() * 1.55, 0.5)
